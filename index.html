@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>System Alert</title>
+<style>
+  :root{
+    --bg:#03110a;
+    --bg2:#050805;
+    --green:#39ff8f;
+    --green-dim:#1a7a4a;
+    --amber:#ffb020;
+    --red:#ff3b3b;
+    --text:#c9ffe0;
+    --mono: 'IBM Plex Mono','Consolas',monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;
+    padding:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--mono);
+    min-height:100vh;
+    overflow-x:hidden;
+  }
+  body{
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(57,255,143,0.08), transparent 60%),
+      var(--bg);
+  }
+
+  /* scanlines */
+  .scanlines{
+    pointer-events:none;
+    position:fixed;
+    inset:0;
+    background:repeating-linear-gradient(
+      to bottom,
+      rgba(0,0,0,0) 0px,
+      rgba(0,0,0,0) 2px,
+      rgba(0,0,0,0.15) 3px
+    );
+    z-index:50;
+    mix-blend-mode:multiply;
+  }
+  .flicker{
+    animation:flicker 6s infinite;
+  }
+  @keyframes flicker{
+    0%,100%{opacity:1;}
+    92%{opacity:1;}
+    93%{opacity:0.85;}
+    94%{opacity:1;}
+    96%{opacity:0.9;}
+    97%{opacity:1;}
+  }
+
+  #terminal{
+    max-width:820px;
+    margin:0 auto;
+    padding:48px 24px 120px;
+    min-height:100vh;
+  }
+  #log{
+    white-space:pre-wrap;
+    font-size:15px;
+    line-height:1.65;
+    letter-spacing:0.2px;
+  }
+  #log .ok{color:var(--green);}
+  #log .dim{color:var(--green-dim);}
+  #log .warn{color:var(--amber);}
+  #log .bad{color:var(--red);}
+  #log .plain{color:var(--text);}
+
+  .cursor{
+    display:inline-block;
+    width:9px;
+    height:18px;
+    background:var(--green);
+    vertical-align:-3px;
+    animation:blink 1s steps(1) infinite;
+  }
+  @keyframes blink{50%{opacity:0;}}
+
+  /* ---- REVEAL ---- */
+  #reveal{
+    position:fixed;
+    inset:0;
+    background:#000;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    z-index:100;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity 0.15s;
+    padding:32px;
+  }
+  #reveal.show{
+    opacity:1;
+    pointer-events:auto;
+  }
+  #reveal .glitchTitle{
+    font-size:clamp(38px,9vw,84px);
+    font-weight:800;
+    color:var(--red);
+    letter-spacing:2px;
+    text-shadow:
+      2px 0 0 rgba(255,59,59,0.6),
+      -2px 0 0 rgba(57,255,143,0.5);
+    animation:shake 0.25s infinite;
+    margin:0 0 12px;
+  }
+  @keyframes shake{
+    0%{transform:translate(0,0);}
+    25%{transform:translate(-2px,1px);}
+    50%{transform:translate(2px,-1px);}
+    75%{transform:translate(-1px,-1px);}
+    100%{transform:translate(0,0);}
+  }
+  #reveal .sub{
+    font-size:clamp(15px,2.6vw,20px);
+    color:var(--text);
+    max-width:640px;
+    line-height:1.6;
+    margin-bottom:28px;
+  }
+  #reveal .sub b{color:var(--amber);}
+  #reveal .contBtn{
+    font-family:var(--mono);
+    background:transparent;
+    border:1px solid var(--green);
+    color:var(--green);
+    padding:14px 28px;
+    font-size:15px;
+    letter-spacing:1px;
+    cursor:pointer;
+    text-transform:uppercase;
+  }
+  #reveal .contBtn:hover{
+    background:var(--green);
+    color:#000;
+  }
+  #reveal .flash{
+    position:fixed;
+    inset:0;
+    background:#fff;
+    z-index:101;
+    opacity:0;
+    pointer-events:none;
+  }
+
+  /* ---- DEBRIEF ---- */
+  #debrief{
+    display:none;
+    max-width:760px;
+    margin:0 auto;
+    padding:56px 24px 100px;
+  }
+  #debrief h1{
+    color:var(--green);
+    font-size:26px;
+    letter-spacing:1px;
+    border-bottom:1px solid var(--green-dim);
+    padding-bottom:14px;
+    margin-bottom:6px;
+  }
+  #debrief .tag{
+    color:var(--green-dim);
+    font-size:13px;
+    margin-bottom:36px;
+    letter-spacing:1px;
+  }
+  #debrief p{
+    color:var(--text);
+    line-height:1.7;
+    font-size:15.5px;
+  }
+  #debrief .card{
+    border:1px solid var(--green-dim);
+    padding:18px 20px;
+    margin:18px 0;
+    background:rgba(57,255,143,0.03);
+  }
+  #debrief .card h3{
+    color:var(--amber);
+    margin:0 0 8px;
+    font-size:15px;
+    letter-spacing:0.5px;
+  }
+  #debrief .card p{margin:0;font-size:14.5px;color:#a9d9c0;}
+  #debrief .num{color:var(--green);margin-right:8px;}
+</style>
+</head>
+<body>
+
+<div class="scanlines"></div>
+
+<div id="terminal">
+  <div id="log" class="flicker"></div>
+</div>
+
+<div id="reveal">
+  <div class="glitchTitle">YOU'VE BEEN PHISHED</div>
+  <div class="sub">
+    This was a <b>simulated attack</b> run by your own security team.<br>
+    Scanning an unknown QR code is exactly how real attackers get a foothold — no data was collected, nothing on your device was touched.
+  </div>
+  <button class="contBtn" onclick="showDebrief()">See what actually happened →</button>
+</div>
+
+<div class="flash" id="flash"></div>
+
+<div id="debrief">
+  <h1>DEBRIEF // How this "attack" worked</h1>
+  <div class="tag">This page ran entirely in your browser. No exploit. No data collected. No malware.</div>
+
+  <p>What you just experienced is called <b>quishing</b> — phishing via QR code. It's rising fast because QR codes hide the destination URL until it's too late, and most people have never been trained to be suspicious of them the way they are of a shady link in an email.</p>
+
+  <div class="card">
+    <h3><span class="num">01</span>Why QR codes are dangerous</h3>
+    <p>A QR code is just a shortcut to a URL — you can't preview or verify it before scanning. Attackers exploit that blind trust in flyers, parking meters, restaurant tables, and "package delivery" stickers.</p>
+  </div>
+
+  <div class="card">
+    <h3><span class="num">02</span>What a real attack could have done</h3>
+    <p>A malicious version of this page could have asked for your company login "to verify your session," harvested credentials, or silently redirected you to a convincing fake of a real site.</p>
+  </div>
+
+  <div class="card">
+    <h3><span class="num">03</span>How to protect yourself</h3>
+    <p>Only scan QR codes from sources you trust. Check the URL preview before opening it. Never enter credentials on a page you reached via QR code without verifying the domain first. When in doubt, report it to IT/security.</p>
+  </div>
+
+  <p style="margin-top:32px;color:var(--green-dim);">— End of demo. Let's talk about what to do differently next time. —</p>
+</div>
+
+<script>
+const lines = [
+  {t:"plain", d:"Connecting to device...", delay:250},
+  {t:"dim", d:"handshake complete (TLS 1.3)", delay:400},
+  {t:"ok", d:"[OK] session established", delay:350},
+  {t:"plain", d:"Fetching resource: /promo/scan-and-win", delay:500},
+  {t:"dim", d:"resolving redirect chain (3 hops)...", delay:450},
+  {t:"warn", d:"[!] redirect target does not match displayed domain", delay:600},
+  {t:"plain", d:"Loading page assets...", delay:400},
+  {t:"dim", d:"reading local session context", delay:450},
+  {t:"warn", d:"[!] requesting elevated permissions: clipboard, storage", delay:600},
+  {t:"bad",  d:"[ALERT] known indicator match: credential-harvest pattern", delay:650},
+  {t:"bad",  d:"[ALERT] payload staged", delay:500},
+  {t:"plain", d:"", delay:200},
+  {t:"bad",  d:"EXECUTING...", delay:900},
+];
+
+const logEl = document.getElementById('log');
+let i = 0;
+
+function typeLine(cb){
+  if(i >= lines.length){ cb(); return; }
+  const item = lines[i];
+  const span = document.createElement('div');
+  span.className = item.t;
+  logEl.appendChild(span);
+
+  let charIndex = 0;
+  const text = item.d;
+  function typeChar(){
+    if(charIndex <= text.length){
+      span.textContent = text.slice(0, charIndex);
+      charIndex++;
+      setTimeout(typeChar, 8 + Math.random()*10);
+    } else {
+      i++;
+      setTimeout(()=>typeLine(cb), item.delay);
+    }
+  }
+  typeChar();
+}
+
+const cursor = document.createElement('span');
+cursor.className = 'cursor';
+logEl.appendChild(cursor);
+
+typeLine(()=>{
+  cursor.remove();
+  triggerReveal();
+});
+
+function triggerReveal(){
+  const flash = document.getElementById('flash');
+  flash.style.transition = 'opacity 0.05s';
+  flash.style.opacity = '1';
+  setTimeout(()=>{
+    flash.style.transition = 'opacity 0.4s';
+    flash.style.opacity = '0';
+    document.getElementById('reveal').classList.add('show');
+  }, 90);
+}
+
+function showDebrief(){
+  document.getElementById('reveal').classList.remove('show');
+  document.getElementById('terminal').style.display = 'none';
+  document.getElementById('debrief').style.display = 'block';
+  window.scrollTo(0,0);
+}
+</script>
+
+</body>
+</html>
